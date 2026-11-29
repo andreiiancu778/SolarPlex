@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
+const ExcelJS = require('exceljs');
+const PDFDocument = require('pdfkit');
 const pool = require('./db');
 
 const app = express();
@@ -431,6 +433,262 @@ app.post('/admin/categorii/:id', requireRole('admin'), w(async (req, res) => {
 app.post('/admin/categorii/:id/sterge', requireRole('admin'), w(async (req, res) => {
   await pool.query('DELETE FROM categorie WHERE codcat = $1', [req.params.id]);
   res.redirect('/admin');
+}));
+
+function toCsv(headers, rows) {
+  const esc = (v) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(esc).join(',')).join('\r\n');
+}
+
+function styleExcelHeader(row) {
+  row.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F1B2D' } };
+  row.alignment = { vertical: 'middle' };
+}
+
+function asciiText(val) {
+  return String(val == null ? '' : val)
+    .replace(/[ăâ]/g, 'a').replace(/[ĂÂ]/g, 'A')
+    .replace(/î/g, 'i').replace(/Î/g, 'I')
+    .replace(/[șş]/g, 's').replace(/[ȘŞ]/g, 'S')
+    .replace(/[țţ]/g, 't').replace(/[ȚŢ]/g, 'T');
+}
+
+app.get('/rapoarte/vanzari.csv', requireRole('admin'), w(async (req, res) => {
+  const { rows } = await pool.query(
+      `SELECT c.codcom, c.data_comanda, COALESCE(u.nume, '-') AS nume, COALESCE(u.email, '-') AS email, c.status, c.valoare
+     FROM comanda c LEFT JOIN utilizator u ON c.codu = u.codu
+     ORDER BY c.data_comanda DESC, c.codcom DESC`
+  );
+  const csv = toCsv(
+    ['Cod Comanda', 'Data', 'Client', 'Email', 'Status', 'Valoare (RON)'],
+    rows.map((r) => [
+      r.codcom,
+      new Date(r.data_comanda).toLocaleDateString('ro-RO'),
+      r.nume,
+      r.email,
+      r.status,
+      Number(r.valoare).toFixed(2)
+    ])
+  );
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="raport_vanzari.csv"');
+  res.send(csv);
+}));
+
+app.get('/rapoarte/vanzari.xlsx', requireRole('admin'), w(async (req, res) => {
+  const comenzi = await pool.query(
+      `SELECT c.codcom, c.data_comanda, COALESCE(u.nume, '-') AS nume, COALESCE(u.email, '-') AS email, c.status, c.valoare
+     FROM comanda c LEFT JOIN utilizator u ON c.codu = u.codu
+     ORDER BY c.data_comanda DESC, c.codcom DESC`
+  );
+  const produse = await pool.query(
+      `SELECT p.codp, p.den, COALESCE(cat.denumire, '-') AS categorie,
+            COALESCE(SUM(d.cant), 0)::int AS cantitate,
+            COALESCE(SUM(d.cant * d.pret_unitar), 0) AS venit
+     FROM produs p
+     LEFT JOIN categorie cat ON p.codcat = cat.codcat
+     LEFT JOIN detalii_comanda d ON d.codp = p.codp
+     GROUP BY p.codp, p.den, cat.denumire
+     ORDER BY venit DESC, cantitate DESC, p.codp ASC`
+  );
+
+  const wb = new ExcelJS.Workbook();
+  const s1 = wb.addWorksheet('Comenzi');
+  s1.columns = [
+    { header: 'Cod Comanda', key: 'codcom', width: 14 },
+    { header: 'Data', key: 'data', width: 14 },
+    { header: 'Client', key: 'nume', width: 24 },
+    { header: 'Email', key: 'email', width: 28 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Valoare (RON)', key: 'valoare', width: 16 }
+  ];
+  styleExcelHeader(s1.getRow(1));
+
+  let totalVanzari = 0;
+  for (const c of comenzi.rows) {
+    const val = Number(c.valoare);
+    totalVanzari += val;
+    const row = s1.addRow({
+      codcom: c.codcom,
+      data: new Date(c.data_comanda).toLocaleDateString('ro-RO'),
+      nume: c.nume,
+      email: c.email,
+      status: c.status,
+      valoare: val
+    });
+    row.getCell('valoare').numFmt = '#,##0.00';
+  }
+  const sumRow1 = s1.addRow({
+    codcom: 'TOTAL',
+    data: `${comenzi.rows.length} comenzi`,
+    valoare: totalVanzari
+  });
+  sumRow1.font = { bold: true };
+  sumRow1.getCell('valoare').numFmt = '#,##0.00';
+
+  const s2 = wb.addWorksheet('Produse Vandute');
+  s2.columns = [
+    { header: 'Cod Produs', key: 'codp', width: 12 },
+    { header: 'Produs', key: 'den', width: 36 },
+    { header: 'Categorie', key: 'categorie', width: 22 },
+    { header: 'Cantitate Vanduta', key: 'cantitate', width: 18 },
+    { header: 'Venit Total (RON)', key: 'venit', width: 18 }
+  ];
+  styleExcelHeader(s2.getRow(1));
+
+  let totalCant = 0;
+  let totalVenit = 0;
+  for (const p of produse.rows) {
+    const venit = Number(p.venit);
+    totalCant += p.cantitate;
+    totalVenit += venit;
+    const row = s2.addRow({
+      codp: p.codp,
+      den: p.den,
+      categorie: p.categorie,
+      cantitate: p.cantitate,
+      venit
+    });
+    row.getCell('venit').numFmt = '#,##0.00';
+  }
+  const sumRow2 = s2.addRow({
+    codp: 'TOTAL',
+    cantitate: totalCant,
+    venit: totalVenit
+  });
+  sumRow2.font = { bold: true };
+  sumRow2.getCell('venit').numFmt = '#,##0.00';
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="raport_vanzari.xlsx"');
+  await wb.xlsx.write(res);
+  res.end();
+}));
+
+app.get('/rapoarte/vanzari.pdf', requireRole('admin'), w(async (req, res) => {
+  const { rows } = await pool.query(
+      `SELECT c.codcom, c.data_comanda, COALESCE(u.nume, '-') AS nume, c.status, c.valoare
+     FROM comanda c LEFT JOIN utilizator u ON c.codu = u.codu
+     ORDER BY c.data_comanda DESC, c.codcom DESC`
+  );
+  const totalVanzari = rows.reduce((s, r) => s + Number(r.valoare), 0);
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'attachment; filename="raport_vanzari.pdf"');
+
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
+  doc.pipe(res);
+
+  doc.font('Helvetica-Bold').fontSize(18).text('SolarPlex - Raport Vanzari');
+  doc.moveDown(0.3);
+  doc.font('Helvetica').fontSize(10).text(`Data generarii: ${new Date().toLocaleString('ro-RO')}`);
+  doc.font('Helvetica-Bold').fontSize(11).text(
+    `Total comenzi: ${rows.length}   |   Venituri totale: ${totalVanzari.toFixed(2)} RON`
+  );
+  doc.moveDown(1);
+
+  const drawHeader = (y) => {
+    doc.font('Helvetica-Bold').fontSize(9);
+    doc.text('#', 40, y, { width: 40 });
+    doc.text('Data', 85, y, { width: 75 });
+    doc.text('Client', 165, y, { width: 170 });
+    doc.text('Status', 340, y, { width: 95 });
+    doc.text('Valoare (RON)', 440, y, { width: 110, align: 'right' });
+    doc.moveTo(40, y + 14).lineTo(555, y + 14).stroke();
+    return y + 20;
+  };
+
+  let y = drawHeader(doc.y);
+  doc.font('Helvetica').fontSize(9);
+
+  for (const r of rows) {
+    if (y > 760) {
+      doc.addPage();
+      y = drawHeader(40);
+      doc.font('Helvetica').fontSize(9);
+    }
+    doc.text(String(r.codcom), 40, y, { width: 40 });
+    doc.text(new Date(r.data_comanda).toLocaleDateString('ro-RO'), 85, y, { width: 75 });
+    doc.text(asciiText(r.nume), 165, y, { width: 170, ellipsis: true });
+    doc.text(asciiText(r.status), 340, y, { width: 95 });
+    doc.text(Number(r.valoare).toFixed(2), 440, y, { width: 110, align: 'right' });
+    y += 18;
+  }
+
+  doc.end();
+}));
+
+app.get('/rapoarte/stoc.csv', requireRole('operator_stoc', 'admin'), w(async (req, res) => {
+  const { rows } = await pool.query(
+      `SELECT p.codp, p.den, COALESCE(c.denumire, '-') AS categorie, p.putere, p.pret, p.stoc
+     FROM produs p LEFT JOIN categorie c ON p.codcat = c.codcat
+     ORDER BY p.stoc ASC, p.codp ASC`
+  );
+  const csv = toCsv(
+    ['Cod', 'Denumire', 'Categorie', 'Putere (W)', 'Pret (RON)', 'Stoc', 'Alerta'],
+    rows.map((r) => [
+      r.codp,
+      r.den,
+      r.categorie,
+      r.putere || '-',
+      Number(r.pret).toFixed(2),
+      r.stoc,
+      r.stoc < 10 ? 'STOC REDUS' : 'OK'
+    ])
+  );
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="raport_stoc.csv"');
+  res.send(csv);
+}));
+
+app.get('/rapoarte/stoc.xlsx', requireRole('operator_stoc', 'admin'), w(async (req, res) => {
+  const { rows } = await pool.query(
+      `SELECT p.codp, p.den, COALESCE(c.denumire, '-') AS categorie, p.putere, p.pret, p.stoc
+     FROM produs p LEFT JOIN categorie c ON p.codcat = c.codcat
+     ORDER BY p.stoc ASC, p.codp ASC`
+  );
+
+  const wb = new ExcelJS.Workbook();
+  const sheet = wb.addWorksheet('Inventar Stoc');
+  sheet.columns = [
+    { header: 'Cod', key: 'codp', width: 10 },
+    { header: 'Denumire', key: 'den', width: 38 },
+    { header: 'Categorie', key: 'categorie', width: 22 },
+    { header: 'Putere (W)', key: 'putere', width: 14 },
+    { header: 'Pret (RON)', key: 'pret', width: 14 },
+    { header: 'Stoc', key: 'stoc', width: 10 },
+    { header: 'Status Stoc', key: 'alerta', width: 16 }
+  ];
+  styleExcelHeader(sheet.getRow(1));
+
+  for (const r of rows) {
+    const low = r.stoc < 10;
+    const row = sheet.addRow({
+      codp: r.codp,
+      den: r.den,
+      categorie: r.categorie,
+      putere: r.putere || '-',
+      pret: Number(r.pret),
+      stoc: r.stoc,
+      alerta: low ? 'STOC REDUS (<10)' : 'OK'
+    });
+    row.getCell('pret').numFmt = '#,##0.00';
+    if (low) {
+      row.eachCell((cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFADBD8' } };
+        cell.font = { bold: true, color: { argb: 'FF922B21' } };
+      });
+    }
+  }
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="raport_stoc.xlsx"');
+  await wb.xlsx.write(res);
+  res.end();
 }));
 
 app.listen(3000, () => console.log('Server running on http://localhost:3000'));
