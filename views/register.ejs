@@ -1,0 +1,29 @@
+<%- include('partials/header', { titlu: 'Înregistrare' }) %>
+<h1>Creare cont nou</h1>
+
+<% if (eroare) { %>
+  <div class="panel" style="border-left: 4px solid #c0392b; color: #c0392b;">
+    <strong>Eroare:</strong> <%= eroare %>
+  </div>
+<% } %>
+
+<div class="panel" style="max-width: 460px;">
+  <form method="POST" action="/register">
+    <p>
+      <label>Nume complet</label><br>
+      <input type="text" name="nume" required style="width: 100%; padding: 8px;">
+    </p>
+    <p>
+      <label>Email</label><br>
+      <input type="email" name="email" required style="width: 100%; padding: 8px;">
+    </p>
+    <p>
+      <label>Parolă (minim 6 caractere)</label><br>
+      <input type="password" name="parola" minlength="6" required style="width: 100%; padding: 8px;">
+    </p>
+    <button class="btn" type="submit">Înregistrează-te</button>
+  </form>
+  <hr>
+  <p>Ai deja cont? <a href="/login"><u>Autentifică-te aici</u></a></p>
+</div>
+<%- include('partials/footer') %>

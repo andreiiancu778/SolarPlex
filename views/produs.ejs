@@ -24,21 +24,26 @@
   <div class="review">
     <strong><%= r.nume %></strong>
     <span class="stars"><%= '★'.repeat(r.rating) %><%= '☆'.repeat(5 - r.rating) %></span>
-    <% if (r.codu === codu) { %>
+    <% if (currentUser && (r.codu === currentUser.codu || currentUser.rol === 'admin')) { %>
       <form method="POST" action="/recenzii/<%= r.codrec %>/sterge" style="display:inline;float:right">
-        <button class="btn-sm btn-red">Șterge</button></form>
+        <button class="btn-sm btn-red">Șterge</button>
+      </form>
     <% } %>
     <p><%= r.comentariu %></p>
   </div>
 <% }) %>
 
-<form class="rform" method="POST" action="/produs/<%= produs.codp %>/recenzie">
-  <strong>Adaugă o recenzie</strong>
-  <select name="rating">
-    <option value="5">5 - Excelent</option><option value="4">4 - Bun</option>
-    <option value="3">3 - Ok</option><option value="2">2 - Slab</option><option value="1">1 - Foarte slab</option>
-  </select>
-  <textarea name="comentariu" rows="3" placeholder="Părerea ta..." required></textarea>
-  <button class="btn" type="submit">Trimite</button>
-</form>
+<% if (currentUser) { %>
+  <form class="rform" method="POST" action="/produs/<%= produs.codp %>/recenzie">
+    <strong>Adaugă o recenzie ca <%= currentUser.nume %></strong>
+    <select name="rating">
+      <option value="5">5 - Excelent</option><option value="4">4 - Bun</option>
+      <option value="3">3 - Ok</option><option value="2">2 - Slab</option><option value="1">1 - Foarte slab</option>
+    </select>
+    <textarea name="comentariu" rows="3" placeholder="Părerea ta..." required></textarea>
+    <button class="btn" type="submit">Trimite</button>
+  </form>
+<% } else { %>
+  <p><a href="/login"><u>Autentifică-te</u></a> pentru a lăsa o recenzie.</p>
+<% } %>
 <%- include('partials/footer') %>

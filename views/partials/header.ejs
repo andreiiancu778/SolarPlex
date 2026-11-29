@@ -13,8 +13,22 @@
   <nav>
     <a href="/catalog">Catalog</a>
     <a href="/cos">Coș<% if (nrCos > 0) { %> <span class="count"><%= nrCos %></span><% } %></a>
-    <a href="/cont">Contul meu</a>
-    <a href="/admin">Admin</a>
+
+    <% if (currentUser) { %>
+      <% if (currentUser.rol === 'admin') { %>
+        <a href="/admin">Admin</a>
+        <a href="/stoc">Stoc</a>
+      <% } else if (currentUser.rol === 'operator_stoc') { %>
+        <a href="/stoc">Stoc</a>
+      <% } %>
+      <a href="/cont">Contul meu (<%= currentUser.rol %>)</a>
+      <form method="POST" action="/logout" style="display:inline;">
+        <button type="submit" class="btn-sm" style="margin-left:8px;">Ieșire</button>
+      </form>
+    <% } else { %>
+      <a href="/login">Autentificare</a>
+      <a href="/register">Înregistrare</a>
+    <% } %>
   </nav>
 </header>
 <main class="container">

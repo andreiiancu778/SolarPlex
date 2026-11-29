@@ -1,6 +1,18 @@
 <%- include('partials/header', { titlu: 'Contul meu' }) %>
 <h1>Contul meu</h1>
-<div class="panel"><strong><%= user.nume %></strong><br><%= user.email %></div>
+<div class="panel">
+  <strong><%= user.nume %></strong> · <span class="badge"><%= user.rol %></span><br>
+  <%= user.email %>
+  <div style="margin-top: 10px;">
+    <% if (user.rol === 'admin') { %>
+      <a class="btn" href="/admin">Deschide Admin Dashboard</a>
+      <a class="btn" href="/stoc">Deschide Panou Stoc</a>
+    <% } else if (user.rol === 'operator_stoc') { %>
+      <a class="btn" href="/stoc">Deschide Panou Operator Stoc</a>
+    <% } %>
+  </div>
+</div>
+
 <h2>Comenzile mele</h2>
 <% if (!comenzi.length) { %><p>Nu ai nicio comandă încă.</p><% } %>
 <% comenzi.forEach(c => { %>

@@ -1,0 +1,55 @@
+<%- include('partials/header', { titlu: 'Gestiune Stoc' }) %>
+<h1>Panou Operator Stoc</h1>
+<p>
+  <a class="btn" href="/produse">CRUD Complet Produse</a>
+  <a class="btn" href="/produse/nou">+ Adaugă produs nou</a>
+</p>
+
+<h2>Alerte stoc redus (&lt; 10 buc.)</h2>
+<div class="panel">
+  <% if (!stocMic.length) { %>
+    Toate produsele au stoc suficient.
+  <% } else { %>
+    <table class="tbl">
+      <tr><th>Cod</th><th>Produs</th><th>Categorie</th><th>Stoc curent</th><th>Actualizare rapidă</th></tr>
+      <% stocMic.forEach(p => { %>
+        <tr>
+          <td><%= p.codp %></td>
+          <td><%= p.den %></td>
+          <td><%= p.categorie %></td>
+          <td><strong style="color:#c0392b"><%= p.stoc %> buc.</strong></td>
+          <td>
+            <form class="inline" method="POST" action="/stoc/<%= p.codp %>/actualizeaza">
+              <input type="number" name="stoc" value="<%= p.stoc %>" min="0" style="width:70px" required>
+              <button class="btn-sm">Salvează stoc</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </table>
+  <% } %>
+</div>
+
+<h2>Inventar complet</h2>
+<div class="panel">
+  <table class="tbl">
+    <tr><th>Cod</th><th>Denumire</th><th>Categorie</th><th>Putere</th><th>Preț</th><th>Stoc</th><th>Actualizare rapidă</th></tr>
+    <% toateProdusele.forEach(p => { %>
+      <tr>
+        <td><%= p.codp %></td>
+        <td><%= p.den %></td>
+        <td><%= p.categorie %></td>
+        <td><%= p.putere ? p.putere + ' W' : '-' %></td>
+        <td><%= p.pret %> RON</td>
+        <td><strong><%= p.stoc %></strong> buc.</td>
+        <td>
+          <form class="inline" method="POST" action="/stoc/<%= p.codp %>/actualizeaza">
+            <input type="number" name="stoc" value="<%= p.stoc %>" min="0" style="width:70px" required>
+            <button class="btn-sm">Actualizează</button>
+          </form>
+        </td>
+      </tr>
+    <% }) %>
+  </table>
+</div>
+<%- include('partials/footer') %>

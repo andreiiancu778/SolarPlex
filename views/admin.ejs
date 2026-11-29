@@ -1,6 +1,9 @@
 <%- include('partials/header', { titlu: 'Admin' }) %>
 <h1>Admin dashboard</h1>
-<p><a class="btn" href="/produse">Gestionează produsele (CRUD)</a></p>
+<p>
+  <a class="btn" href="/produse">Gestionează produsele (CRUD)</a>
+  <a class="btn" href="/stoc">Panou Operator Stoc</a>
+</p>
 
 <div class="stats">
   <div class="stat"><b><%= s.produse %></b>Produse</div>
@@ -8,6 +11,29 @@
   <div class="stat"><b><%= s.utilizatori %></b>Utilizatori</div>
   <div class="stat"><b><%= Number(s.vanzari).toFixed(2) %> RON</b>Vânzări totale</div>
 </div>
+
+<h2>Utilizatori și Roluri</h2>
+<div class="panel"><table class="tbl">
+  <tr><th>ID</th><th>Nume</th><th>Email</th><th>Rol curent</th><th>Schimbă rolul</th></tr>
+  <% utilizatori.forEach(u => { %>
+    <tr>
+      <td><%= u.codu %></td>
+      <td><%= u.nume %></td>
+      <td><%= u.email %></td>
+      <td><span class="badge"><%= u.rol %></span></td>
+      <td>
+        <form class="inline" method="POST" action="/admin/utilizatori/<%= u.codu %>/rol">
+          <select name="rol">
+            <% ['client', 'operator_stoc', 'admin'].forEach(r => { %>
+              <option value="<%= r %>" <%= r === u.rol ? 'selected' : '' %>><%= r %></option>
+            <% }) %>
+          </select>
+          <button class="btn-sm">Actualizează rol</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+</table></div>
 
 <h2>Comenzi recente</h2>
 <div class="panel"><table class="tbl">

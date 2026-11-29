@@ -1,0 +1,25 @@
+<%- include('partials/header', { titlu: 'Autentificare' }) %>
+<h1>Autentificare</h1>
+
+<% if (eroare) { %>
+  <div class="panel" style="border-left: 4px solid #c0392b; color: #c0392b;">
+    <strong>Eroare:</strong> <%= eroare %>
+  </div>
+<% } %>
+
+<div class="panel" style="max-width: 460px;">
+  <form method="POST" action="/login">
+    <p>
+      <label>Email</label><br>
+      <input type="email" name="email" required style="width: 100%; padding: 8px;">
+    </p>
+    <p>
+      <label>Parolă</label><br>
+      <input type="password" name="parola" required style="width: 100%; padding: 8px;">
+    </p>
+    <button class="btn" type="submit">Intră în cont</button>
+  </form>
+  <hr>
+  <p>Nu ai cont încă? <a href="/register"><u>Creează un cont nou (Client)</u></a></p>
+</div>
+<%- include('partials/footer') %>
